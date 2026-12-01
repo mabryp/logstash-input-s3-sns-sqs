@@ -8,11 +8,15 @@ FROM docker.elastic.co/logstash/logstash:${LOGSTASH_VERSION}
 USER root
 WORKDIR /tmp/plugin
 
+# Official Logstash images ship JDK + JRuby under /usr/share/logstash; `gem` is
+# a jruby wrapper that needs both on PATH for Dockerfile RUN layers.
+ENV JAVA_HOME=/usr/share/logstash/jdk \
+    PATH="/usr/share/logstash/jdk/bin:/usr/share/logstash/vendor/jruby/bin:/usr/share/logstash/bin:${PATH}"
+
 # Copy plugin sources and build the gem inside the Logstash (JRuby) image.
-# Official images put `gem` under vendor/jruby/bin, not on default PATH for RUN.
 COPY . /tmp/plugin
-RUN /usr/share/logstash/vendor/jruby/bin/gem build logstash-input-s3-sns-sqs.gemspec \
- && /usr/share/logstash/bin/logstash-plugin install --local /tmp/plugin/logstash-input-s3-sns-sqs-*.gem \
+RUN gem build logstash-input-s3-sns-sqs.gemspec \
+ && logstash-plugin install --local /tmp/plugin/logstash-input-s3-sns-sqs-*.gem \
  && rm -rf /tmp/plugin
 
 COPY docker/pipeline/mvp.conf /usr/share/logstash/pipeline/logstash.conf
