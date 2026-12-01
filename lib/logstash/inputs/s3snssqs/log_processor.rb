@@ -29,7 +29,7 @@ module LogProcessor
       begin
         codec.decode(line) do |event|
           event_count += 1
-          decorate_event(event, metadata, type, record[:key], record[:bucket], record[:s3_data])
+          decorate_event(event, metadata, type, record[:key], record[:bucket], record[:s3_data], record[:custom_metadata])
           #event_time = Time.now #PROFILING
           #event.set("[@metadata][progress][begin]", start_time)
           #event.set("[@metadata][progress][index_time]", event_time)
@@ -46,7 +46,7 @@ module LogProcessor
     # ensure any stateful codecs (such as multi-line ) are flushed to the queue
     codec.flush do |event|
       event_count += 1
-      decorate_event(event, metadata, type, record[:key], record[:bucket], record[:s3_data])
+      decorate_event(event, metadata, type, record[:key], record[:bucket], record[:s3_data], record[:custom_metadata])
       @logger.debug("[#{Thread.current[:name]}] Flushing an incomplete event", :event => event.to_s)
       logstash_event_queue << event
     end
@@ -56,7 +56,7 @@ module LogProcessor
 
   private
 
-  def decorate_event(event, metadata, type, key, bucket, s3_data)
+  def decorate_event(event, metadata, type, key, bucket, s3_data, custom_metadata = nil)
     if event_is_metadata?(event)
       @logger.debug('Updating the current cloudfront metadata', :event => event)
       update_metadata(metadata, event)
@@ -73,6 +73,11 @@ module LogProcessor
       event.set("[@metadata][s3][bucket_name]", bucket)
       event.set("[@metadata][s3][object_folder]", get_object_folder(key))
 
+      # Attach after S3 props so custom_metadata_field can nest under [@metadata][s3]
+      # without being wiped by the hash replace above. Skip when toggle is off or value nil.
+      if @include_custom_metadata && !custom_metadata.nil?
+        event.set(@custom_metadata_field, custom_metadata)
+      end
     end
   end
 

@@ -42,6 +42,9 @@ class SqsPoller
     @from_sns = client_options[:from_sns]
     @max_processing_time = client_options[:max_processing_time]
     @sqs_delete_on_failure = client_options[:sqs_delete_on_failure]
+    @include_custom_metadata = client_options.fetch(:include_custom_metadata, false)
+    @custom_metadata_source_key = client_options.fetch(:custom_metadata_source_key, 'custom')
+    @custom_metadata_size_cap = client_options.fetch(:custom_metadata_size_cap, 4096)
     @options = DEFAULT_OPTIONS.merge(poller_options)
     begin
       @logger.info("Registering SQS input", :queue => @queue)
@@ -151,6 +154,7 @@ class SqsPoller
     payload = JSON.parse(payload['Message']) if @from_sns
     @logger.debug("Payload in Preprocess: ", :payload => payload)
     return nil unless payload['Records']
+    custom_metadata = extract_custom_metadata(payload)
     payload['Records'].each do |record|
       @logger.debug("We found a record", :record => record)
       # in case there are any events with Records that aren't s3 object-created events and can't therefore be
@@ -160,14 +164,50 @@ class SqsPoller
         bucket  = CGI.unescape(record['s3']['bucket']['name'])
         key     = CGI.unescape(record['s3']['object']['key'])
         size    = record['s3']['object']['size']
-        yield({
+        yielded = {
           bucket: bucket,
           key: key,
           size: size,
           folder: get_object_path(key)
-        })
+        }
+        yielded[:custom_metadata] = custom_metadata unless custom_metadata.nil?
+        yield(yielded)
       end
     end
+  end
+
+  # Extract a Lambda/custom object from an unwrapped SQS/SNS payload (sibling of Records).
+  # Returns nil when disabled, missing, or over the configured size cap.
+  def extract_custom_metadata(payload)
+    return nil unless @include_custom_metadata
+    return nil if payload.nil? || @custom_metadata_source_key.nil? || @custom_metadata_source_key.empty?
+
+    unless payload.key?(@custom_metadata_source_key)
+      @logger.debug("Custom metadata source key missing from payload",
+                    :source_key => @custom_metadata_source_key)
+      return nil
+    end
+
+    value = payload[@custom_metadata_source_key]
+    return nil if value.nil?
+
+    begin
+      serialized = JSON.generate(value)
+    rescue StandardError => e
+      @logger.warn("Unable to serialize custom metadata; skipping",
+                   :source_key => @custom_metadata_source_key, :error => e)
+      return nil
+    end
+
+    if serialized.bytesize > @custom_metadata_size_cap
+      @logger.warn("Custom metadata exceeds size cap; skipping",
+                   :source_key => @custom_metadata_source_key,
+                   :bytes => serialized.bytesize,
+                   :size_cap => @custom_metadata_size_cap)
+      return nil
+    end
+
+    value
   end
 
   # Runs an AWS request inside a Ruby block with an exponential backoff in case

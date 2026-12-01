@@ -166,6 +166,17 @@ class LogStash::Inputs::S3SNSSQS < LogStash::Inputs::Threadable
   # be present.
   config :include_object_properties, :validate => :array, :default => [:last_modified, :content_type, :metadata]
 
+  # Copy a Lambda/custom object from the unwrapped SQS/SNS JSON (sibling of Records)
+  # onto every decoded event. include_custom_metadata is a toggle only — it does not
+  # name the destination field (use custom_metadata_field for that).
+  config :include_custom_metadata, :validate => :boolean, :default => false
+  # JSON key on the unwrapped notification payload (sibling of "Records").
+  config :custom_metadata_source_key, :validate => :string, :default => "custom"
+  # Destination event field path for the custom object.
+  config :custom_metadata_field, :validate => :string, :default => "[@metadata][s3][custom]"
+  # Max serialized JSON size in bytes. Over-cap payloads are skipped (with a warn).
+  config :custom_metadata_size_cap, :validate => :number, :default => 4096
+
   ### sqs
   # Name of the SQS Queue to pull messages from. Note that this is just the name of the queue, not the URL or ARN.
   config :queue, :validate => :string, :required => true
@@ -260,7 +271,10 @@ class LogStash::Inputs::S3SNSSQS < LogStash::Inputs::Threadable
         queue_owner_aws_account_id: @queue_owner_aws_account_id,
         from_sns: @from_sns,
         max_processing_time: @max_processing_time,
-        sqs_delete_on_failure: @sqs_delete_on_failure
+        sqs_delete_on_failure: @sqs_delete_on_failure,
+        include_custom_metadata: @include_custom_metadata,
+        custom_metadata_source_key: @custom_metadata_source_key,
+        custom_metadata_size_cap: @custom_metadata_size_cap
       },
       aws_options_hash)
     @s3_client_factory = S3ClientFactory.new(@logger, {

@@ -1,3 +1,6 @@
+## Unreleased
+- FEATURE: Optional custom/Lambda metadata from the unwrapped SQS/SNS JSON (sibling of `Records`) onto every decoded event via `include_custom_metadata`, `custom_metadata_source_key`, `custom_metadata_field`, and `custom_metadata_size_cap` (default off; backward compatible).
+
 ##2.2.4
 - BUGFIX: Exclude `vendor/bundle/**` from the packaged gem. 2.2.3 accidentally shipped 63 MB of bundler-installed dev dependencies because the `s.files` glob included the whole `vendor/` tree. 2.2.3 is yanked from RubyGems. 2.2.4 has the same code fix as 2.2.3 (see below), just correctly packaged.
 
