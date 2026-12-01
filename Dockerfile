@@ -9,8 +9,9 @@ USER root
 WORKDIR /tmp/plugin
 
 # Copy plugin sources and build the gem inside the Logstash (JRuby) image.
+# Official images put `gem` under vendor/jruby/bin, not on default PATH for RUN.
 COPY . /tmp/plugin
-RUN gem build logstash-input-s3-sns-sqs.gemspec \
+RUN /usr/share/logstash/vendor/jruby/bin/gem build logstash-input-s3-sns-sqs.gemspec \
  && /usr/share/logstash/bin/logstash-plugin install --local /tmp/plugin/logstash-input-s3-sns-sqs-*.gem \
  && rm -rf /tmp/plugin
 

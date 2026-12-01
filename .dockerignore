@@ -1,0 +1,11 @@
+.git
+.gitignore
+.agent-tools
+spec
+fixtures
+test-logs
+img
+*.md
+AGENTS.md
+release.howto
+Gemfile.lock
